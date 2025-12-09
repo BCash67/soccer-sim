@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Tabletop Soccer Sim</title>
+<style>
+  body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial;max-width:760px;margin:18px auto;padding:12px}
+  h1{font-size:20px;margin:0 0 12px}
+  label{display:block;margin-top:10px;font-weight:600}
+  input[type=number]{width:100%;padding:8px;margin-top:6px;font-size:16px}
+  select,button{padding:10px 12px;font-size:16px;margin-top:10px}
+  .row{display:flex;gap:8px}
+  .col{flex:1}
+  .result{margin-top:14px;padding:12px;border-radius:8px;background:#f3f4f6}
+  small{color:#666}
+  footer{margin-top:18px;font-size:13px;color:#666}
+</style>
+</head>
+<body>
+  <h1>Tabletop Soccer Simulator</h1>
+  <div>
+    <label>Team A TR (0–25)</label>
+    <input id="trA" type="number" min="0" max="25" value="18">
+    <label>Team B TR (0–25)</label>
+    <input id="trB" type="number" min="0" max="25" value="11">
+    <label>Venue</label>
+    <select id="venue">
+      <option value="neutral">Neutral</option>
+      <option value="home">Team A Home</option>
+      <option value="away">Team B Home</option>
+    </select>
+
+    <div class="row" style="margin-top:12px">
+      <div class="col"><button id="simOnce">Simulate Once</button></div>
+      <div class="col"><button id="simTen">Simulate 10 Matches</button></div>
+    </div>
+
+    <div id="output" class="result" aria-live="polite">
+      <div><strong>Result</strong></div>
+      <div id="resultText" style="font-size:18px;margin-top:8px">Enter TRs and press Simulate.</div>
+      <div id="more" style="margin-top:8px"></div>
+    </div>
+
+    <footer>
+      <div><small>Uses tabletop Poisson-style logic (single TR → expected goals). Star cards optional.</small></div>
+    </footer>
+  </div>
+
+<script>
+/* Utility: AP and DS lookup (no math required by user) */
+function AP(tr){ return 0.60 + 0.08 * tr; }
+function DS(tr){ return 0.04 * tr; }
+
+/* Poisson sample (Knuth) - returns integer goals */
+function samplePoisson(lambda) {
+  if (lambda < 0.000001) return 0;
+  let L = Math.exp(-lambda);
+  let k = 0;
+  let p = 1;
+  do {
+    k++;
+    p *= Math.random();
+  } while (p > L && k < 100);
+  return k - 1;
+}
+
+/* Simulate single match using the cheat-sheet lambda method
+   λ = AP(team) - DS(opponent) + home_bonus (0.25 if home)
+   Neutral => home_bonus = 0
+*/
+function simulateOnce(trA, trB, venue) {
+  const homeBonusA = venue === 'home' ? 0.25 : 0;
+  const homeBonusB = venue === 'away' ? 0.25 : 0;
+
+  const lambdaA = Math.max(0.05, AP(trA) - DS(trB) + homeBonusA);
+  const lambdaB = Math.max(0.05, AP(trB) - DS(trA) + homeBonusB);
+
+  const goalsA = samplePoisson(lambdaA);
+  const goalsB = samplePoisson(lambdaB);
+
+  return {goalsA, goalsB, lambdaA: Number(lambdaA.toFixed(3)), lambdaB: Number(lambdaB.toFixed(3))};
+}
+
+document.getElementById('simOnce').addEventListener('click', () => {
+  const trA = Number(document.getElementById('trA').value || 0);
+  const trB = Number(document.getElementById('trB').value || 0);
+  const venue = document.getElementById('venue').value;
+  const out = simulateOnce(trA, trB, venue);
+  document.getElementById('resultText').textContent = `Team A ${out.goalsA} — ${out.goalsB} Team B`;
+  document.getElementById('more').innerHTML = `λ A: ${out.lambdaA} &nbsp; λ B: ${out.lambdaB}`;
+});
+
+document.getElementById('simTen').addEventListener('click', () => {
+  const trA = Number(document.getElementById('trA').value || 0);
+  const trB = Number(document.getElementById('trB').value || 0);
+  const venue = document.getElementById('venue').value;
+  const runs = 10;
+  const results = [];
+  let sumA=0, sumB=0;
+  for (let i=0;i<runs;i++){
+    const r = simulateOnce(trA, trB, venue);
+    results.push(`${r.goalsA}-${r.goalsB}`);
+    sumA += r.goalsA; sumB += r.goalsB;
+  }
+  document.getElementById('resultText').textContent = `${results.join(' | ')}`;
+  document.getElementById('more').innerHTML = `Avg A: ${(sumA/runs).toFixed(2)} &nbsp; Avg B: ${(sumB/runs).toFixed(2)}`;
+});
+</script>
+</body>
+</html>
